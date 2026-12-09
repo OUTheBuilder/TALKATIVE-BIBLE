@@ -7,8 +7,10 @@ import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -98,7 +100,16 @@ class MainActivity : ComponentActivity() {
         title: String,
         body: String,
         language: String
-    ) {
+    ): Boolean {
+        val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+            val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                data = Uri.parse("package:$packageName")
+            }
+            startActivity(intent)
+            return false
+        }
+
         val now = Calendar.getInstance()
         val target = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, hourOfDay)
@@ -110,7 +121,6 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(this, PrayerAlarmReceiver::class.java).apply {
             putExtra(PrayerAlarmReceiver.EXTRA_PRAYER_TITLE, title)
             putExtra(PrayerAlarmReceiver.EXTRA_PRAYER_BODY, body)
@@ -124,19 +134,12 @@ class MainActivity : ComponentActivity() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-            alarmManager.setAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                target.timeInMillis,
-                pendingIntent
-            )
-        } else {
-            alarmManager.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                target.timeInMillis,
-                pendingIntent
-            )
-        }
+        alarmManager.setExactAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            target.timeInMillis,
+            pendingIntent
+        )
+        return true
     }
 
     override fun onDestroy() {
@@ -150,7 +153,7 @@ class MainActivity : ComponentActivity() {
 fun TalkativeBibleApp(
     speak: (String, String) -> Unit,
     stop: () -> Unit,
-    schedulePrayerAt: (Int, Int, Int, String, String, String) -> Unit
+    schedulePrayerAt: (Int, Int, Int, String, String, String) -> Boolean
 ) {
     val nav = rememberNavController()
     val backStackEntry by nav.currentBackStackEntryAsState()
@@ -351,7 +354,7 @@ private fun PrayerScreen(
     speak: (String, String) -> Unit,
     stop: () -> Unit,
     language: String,
-    schedulePrayerAt: (Int, Int, Int, String, String, String) -> Unit
+    schedulePrayerAt: (Int, Int, Int, String, String, String) -> Boolean
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("prayer_alarms", Context.MODE_PRIVATE) }
@@ -400,7 +403,7 @@ private fun PrayerScreen(
         val action = pendingAction
         pendingAction = null
         if (granted && action != null) {
-            schedulePrayerAt(
+            val scheduled = schedulePrayerAt(
                 action.hour,
                 action.minute,
                 action.prayer.id,
@@ -408,11 +411,19 @@ private fun PrayerScreen(
                 action.prayer.body,
                 language
             )
-            Toast.makeText(
-                context,
-                "${action.prayer.title} alarm set for ${formatTime12h(action.hour, action.minute)}",
-                Toast.LENGTH_SHORT
-            ).show()
+            if (scheduled) {
+                Toast.makeText(
+                    context,
+                    "${action.prayer.title} alarm set for ${formatTime12h(action.hour, action.minute)}",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                Toast.makeText(
+                    context,
+                    "Allow Alarms & reminders in Settings, then tap Set Alarm again",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         } else {
             Toast.makeText(context, "Allow notifications to see prayer reminders", Toast.LENGTH_SHORT).show()
         }
@@ -437,12 +448,20 @@ private fun PrayerScreen(
             }
         }
 
-        schedulePrayerAt(hour, minute, prayer.id, prayer.title, prayer.body, language)
-        Toast.makeText(
-            context,
-            "${prayer.title} alarm set for ${formatTime12h(hour, minute)}",
-            Toast.LENGTH_SHORT
-        ).show()
+        val scheduled = schedulePrayerAt(hour, minute, prayer.id, prayer.title, prayer.body, language)
+        if (scheduled) {
+            Toast.makeText(
+                context,
+                "${prayer.title} alarm set for ${formatTime12h(hour, minute)}",
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            Toast.makeText(
+                context,
+                "Allow Alarms & reminders in Settings, then tap Set Alarm again",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     fun openTimePicker(prayer: PrayerItem) {
