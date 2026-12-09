@@ -517,8 +517,28 @@ private fun PrayerScreen(
     }
 }
 
+private fun getInstalledVersionName(context: Context): String {
+    return try {
+        val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.PackageInfoFlags.of(0)
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0)
+        }
+        packageInfo.versionName ?: "Unknown"
+    } catch (_: Exception) {
+        "Unknown"
+    }
+}
+
 @Composable
 private fun SettingsScreen(language: String, setLanguage: (String) -> Unit) {
+    val context = LocalContext.current
+    val versionName = remember { getInstalledVersionName(context) }
+
     Page("Settings", "Make the app comfortable and accessible.") {
         Text("Default reading language", fontWeight = FontWeight.Bold, color = Forest)
         LanguagePicker(language, setLanguage)
@@ -527,6 +547,6 @@ private fun SettingsScreen(language: String, setLanguage: (String) -> Unit) {
             "Use Android TalkBack, system font scaling, and device text-to-speech language packs. Keep controls large and clearly labelled."
         )
         Text("About", fontWeight = FontWeight.Bold, color = Forest)
-        Text("Talkative Bible • Version 1.0.1")
+        Text("Talkative Bible • Version $versionName")
     }
 }
