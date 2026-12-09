@@ -1,9 +1,19 @@
 package com.outhebuilder.talkativebible
 
+import android.Manifest
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -16,9 +26,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.*
 import java.util.Locale
@@ -38,7 +50,11 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            TalkativeBibleApp(::speak, ::stopSpeech)
+            TalkativeBibleApp(
+                speak = ::speak,
+                stop = ::stopSpeech,
+                schedulePrayer = ::schedulePrayerInMinutes
+            )
         }
     }
 
@@ -57,6 +73,41 @@ class MainActivity : ComponentActivity() {
         tts?.stop()
     }
 
+    private fun schedulePrayerInMinutes(
+        minutesFromNow: Int,
+        requestCode: Int,
+        title: String,
+        body: String
+    ) {
+        val triggerAtMillis = System.currentTimeMillis() + minutesFromNow * 60_000L
+        val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(this, PrayerAlarmReceiver::class.java).apply {
+            putExtra(PrayerAlarmReceiver.EXTRA_PRAYER_TITLE, title)
+            putExtra(PrayerAlarmReceiver.EXTRA_PRAYER_BODY, body)
+            putExtra(PrayerAlarmReceiver.EXTRA_NOTIFICATION_ID, requestCode)
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            this,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+            alarmManager.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAtMillis,
+                pendingIntent
+            )
+        } else {
+            alarmManager.setExactAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAtMillis,
+                pendingIntent
+            )
+        }
+    }
+
     override fun onDestroy() {
         tts?.stop()
         tts?.shutdown()
@@ -65,7 +116,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun TalkativeBibleApp(speak: (String, String) -> Unit, stop: () -> Unit) {
+fun TalkativeBibleApp(
+    speak: (String, String) -> Unit,
+    stop: () -> Unit,
+    schedulePrayer: (Int, Int, String, String) -> Unit
+) {
     val nav = rememberNavController()
     val backStackEntry by nav.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: "home"
@@ -115,7 +170,7 @@ fun TalkativeBibleApp(speak: (String, String) -> Unit, stop: () -> Unit) {
             ) {
                 composable("home") { HomeScreen(nav, language) }
                 composable("bible") { BibleScreen(language, { language = it }, speak, stop) }
-                composable("prayers") { PrayerScreen(speak, stop, language) }
+                composable("prayers") { PrayerScreen(speak, stop, language, schedulePrayer) }
                 composable("settings") { SettingsScreen(language, { language = it }) }
             }
         }
@@ -253,14 +308,64 @@ private fun LanguagePicker(language: String, setLanguage: (String) -> Unit) {
 }
 
 @Composable
-private fun PrayerScreen(speak: (String, String) -> Unit, stop: () -> Unit, language: String) {
+private fun PrayerScreen(
+    speak: (String, String) -> Unit,
+    stop: () -> Unit,
+    language: String,
+    schedulePrayer: (Int, Int, String, String) -> Unit
+) {
+    val context = LocalContext.current
+    var pendingAlarm by remember { mutableStateOf<Triple<Int, String, String>?>(null) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val alarm = pendingAlarm
+        pendingAlarm = null
+        if (granted && alarm != null) {
+            schedulePrayer(1, alarm.first, alarm.second, alarm.third)
+            Toast.makeText(context, "${alarm.second} reminder set for 1 min", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(context, "Allow notifications to see prayer reminders", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     val prayers = listOf(
-        "Daily Rosary" to "In the name of the Father, and of the Son, and of the Holy Spirit. Amen. Our Father, who art in heaven, hallowed be thy name...",
-        "Angelus Prayer" to "The Angel of the Lord declared unto Mary. And she conceived of the Holy Spirit. Hail Mary, full of grace...",
-        "3 O'Clock Prayer" to "You expired, Jesus, but the source of life gushed forth for souls, and the ocean of mercy opened up for the whole world..."
+        Triple(
+            101,
+            "Daily Rosary",
+            "In the name of the Father, and of the Son, and of the Holy Spirit. Amen. Our Father, who art in heaven, hallowed be thy name..."
+        ),
+        Triple(
+            102,
+            "Angelus Prayer",
+            "The Angel of the Lord declared unto Mary. And she conceived of the Holy Spirit. Hail Mary, full of grace..."
+        ),
+        Triple(
+            103,
+            "3 O'Clock Prayer",
+            "You expired, Jesus, but the source of life gushed forth for souls, and the ocean of mercy opened up for the whole world..."
+        )
     )
+
+    fun triggerReminder(id: Int, name: String, body: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val hasPermission = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!hasPermission) {
+                pendingAlarm = Triple(id, name, body)
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return
+            }
+        }
+        schedulePrayer(1, id, name, body)
+        Toast.makeText(context, "$name reminder set for 1 min", Toast.LENGTH_SHORT).show()
+    }
+
     Page("Catholic Prayers", "Listen, pray, and meditate.") {
-        prayers.forEach { (name, body) ->
+        prayers.forEach { (id, name, body) ->
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(name, fontSize = 20.sp, color = Forest, fontWeight = FontWeight.Bold)
@@ -273,12 +378,16 @@ private fun PrayerScreen(speak: (String, String) -> Unit, stop: () -> Unit, lang
                         OutlinedButton(onClick = stop) {
                             Text("Stop")
                         }
+                        OutlinedButton(onClick = { triggerReminder(id, name, body) }) {
+                            Icon(Icons.Default.Alarm, null)
+                            Text(" +1m")
+                        }
                     }
                 }
             }
         }
         Text(
-            "Prayer scheduling is prepared as a follow-up integration; configure notification permission and exact alarm behavior for the target Android version before release."
+            "Tap +1m on a prayer to test a reminder notification in 1 minute. Grant notification permission if prompted."
         )
     }
 }
