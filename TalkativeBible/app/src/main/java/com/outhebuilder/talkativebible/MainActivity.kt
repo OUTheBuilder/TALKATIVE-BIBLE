@@ -241,7 +241,7 @@ private fun HomeScreen(nav: NavHostController, language: String) {
                 Text("DAILY GOSPEL", color = Color(0xFFE7D7AE), fontWeight = FontWeight.Bold)
                 Text("A moment with the Word", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "Read today's Gospel, listen to the passage, and take a moment for reflection.",
+                    "Read today's reading, listen to the passage, and take a moment for quiet reflection.",
                     color = Color.White
                 )
                 Button(
@@ -284,17 +284,17 @@ private fun BibleScreen(
     stop: () -> Unit
 ) {
     val passages = mapOf(
-        "English" to "In the beginning God created heaven, and earth. And the earth was void and empty, and darkness was upon the face of the deep; and the spirit of God moved over the waters. (Genesis 1:1-2, Douay-Rheims excerpt)",
-        "Tagalog" to "Nang pasimula ay nilikha ng Diyos ang langit at ang lupa. (Genesis 1:1, sample text)",
-        "Cebuano" to "Sa sinugdan gibuhat sa Dios ang langit ug ang yuta. (Genesis 1:1, sample text)",
-        "Latin" to "In principio creavit Deus caelum et terram. (Genesis 1:1, Vulgata)"
+        "English" to "Creation reading note: God brings order and light out of darkness across heaven and earth. (Genesis 1 summary)",
+        "Tagalog" to "Buod ng paglikha: Nilalang ng Diyos ang langit at lupa at nagdala ng liwanag. (Buod ng Genesis 1)",
+        "Cebuano" to "Katingbanan sa paglalang: Gibuhat sa Dios ang langit ug yuta ug naghatag og kahayag. (Katingbanan sa Genesis 1)",
+        "Latin" to "Argumentum creationis: Deus caelum et terram condidit et lucem fecit. (Summarium Genesis 1)"
     )
     val text = passages[language] ?: passages.getValue("English")
     Page("The Holy Bible", "Choose a language and listen to the reading.") {
         LanguagePicker(language, setLanguage)
         Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Genesis 1:1–2", color = Gold, fontWeight = FontWeight.Bold)
+                Text("Genesis 1 • Overview", color = Gold, fontWeight = FontWeight.Bold)
                 Text(text, fontSize = 19.sp, lineHeight = 29.sp, color = Forest)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { speak(text, language) }) {
@@ -310,7 +310,7 @@ private fun BibleScreen(
         }
         Text("Bible content note", fontWeight = FontWeight.Bold, color = Forest)
         Text(
-            "This starter build contains sample passages only. Import a complete, properly licensed public-domain Bible dataset before publishing the full Bible reader. Text-to-speech voice availability depends on the Android device and installed language data."
+            "This build uses short placeholder summaries. Load your licensed public-domain scripture text for full reading, and verify installed device TTS voices for each language."
         )
     }
 }
@@ -363,21 +363,21 @@ private fun PrayerScreen(
                 title = "Daily Rosary",
                 defaultHour = 6,
                 defaultMinute = 0,
-                body = "In the name of the Father, and of the Son, and of the Holy Spirit. Amen. Our Father, who art in heaven, hallowed be thy name..."
+                body = "Daily Rosary devotion: pause to reflect on the mysteries of faith and ask for peace and guidance."
             ),
             PrayerItem(
                 id = 102,
                 title = "Angelus Prayer",
                 defaultHour = 12,
                 defaultMinute = 0,
-                body = "The Angel of the Lord declared unto Mary. And she conceived of the Holy Spirit. Hail Mary, full of grace..."
+                body = "Angelus devotion: remember the incarnation and ask for grace to follow God's will throughout the day."
             ),
             PrayerItem(
                 id = 103,
                 title = "3 O'Clock Prayer",
                 defaultHour = 15,
                 defaultMinute = 0,
-                body = "You expired, Jesus, but the source of life gushed forth for souls, and the ocean of mercy opened up for the whole world..."
+                body = "Three o'clock devotion: take a quiet moment to remember Christ's mercy and pray for the world."
             )
         )
     }
@@ -508,6 +508,6 @@ private fun SettingsScreen(language: String, setLanguage: (String) -> Unit) {
             "Use Android TalkBack, system font scaling, and device text-to-speech language packs. Keep controls large and clearly labelled."
         )
         Text("About", fontWeight = FontWeight.Bold, color = Forest)
-        Text("Talkative Bible • Version 1.0.0")
+        Text("Talkative Bible • Version 1.0.1")
     }
 }
