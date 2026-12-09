@@ -3,6 +3,7 @@ package com.outhebuilder.talkativebible
 import android.Manifest
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -33,11 +34,27 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.*
+import java.text.DateFormat
+import java.util.Calendar
 import java.util.Locale
 
 private val Forest = Color(0xFF174C3C)
 private val Mint = Color(0xFFE8F3EC)
 private val Gold = Color(0xFFC49A45)
+
+private data class PrayerItem(
+    val id: Int,
+    val title: String,
+    val defaultHour: Int,
+    val defaultMinute: Int,
+    val body: String
+)
+
+private data class ScheduledPrayerAction(
+    val prayer: PrayerItem,
+    val hour: Int,
+    val minute: Int
+)
 
 class MainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
@@ -53,7 +70,7 @@ class MainActivity : ComponentActivity() {
             TalkativeBibleApp(
                 speak = ::speak,
                 stop = ::stopSpeech,
-                schedulePrayer = ::schedulePrayerInMinutes
+                schedulePrayerAt = ::schedulePrayerForTime
             )
         }
     }
@@ -71,19 +88,33 @@ class MainActivity : ComponentActivity() {
 
     private fun stopSpeech() {
         tts?.stop()
+        stopService(Intent(this, PrayerPlaybackService::class.java))
     }
 
-    private fun schedulePrayerInMinutes(
-        minutesFromNow: Int,
+    private fun schedulePrayerForTime(
+        hourOfDay: Int,
+        minute: Int,
         requestCode: Int,
         title: String,
-        body: String
+        body: String,
+        language: String
     ) {
-        val triggerAtMillis = System.currentTimeMillis() + minutesFromNow * 60_000L
+        val now = Calendar.getInstance()
+        val target = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, hourOfDay)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (!after(now)) {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+        }
+
         val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(this, PrayerAlarmReceiver::class.java).apply {
             putExtra(PrayerAlarmReceiver.EXTRA_PRAYER_TITLE, title)
             putExtra(PrayerAlarmReceiver.EXTRA_PRAYER_BODY, body)
+            putExtra(PrayerAlarmReceiver.EXTRA_PRAYER_LANGUAGE, language)
             putExtra(PrayerAlarmReceiver.EXTRA_NOTIFICATION_ID, requestCode)
         }
         val pendingIntent = PendingIntent.getBroadcast(
@@ -96,13 +127,13 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
             alarmManager.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
-                triggerAtMillis,
+                target.timeInMillis,
                 pendingIntent
             )
         } else {
             alarmManager.setExactAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
-                triggerAtMillis,
+                target.timeInMillis,
                 pendingIntent
             )
         }
@@ -119,7 +150,7 @@ class MainActivity : ComponentActivity() {
 fun TalkativeBibleApp(
     speak: (String, String) -> Unit,
     stop: () -> Unit,
-    schedulePrayer: (Int, Int, String, String) -> Unit
+    schedulePrayerAt: (Int, Int, Int, String, String, String) -> Unit
 ) {
     val nav = rememberNavController()
     val backStackEntry by nav.currentBackStackEntryAsState()
@@ -170,7 +201,7 @@ fun TalkativeBibleApp(
             ) {
                 composable("home") { HomeScreen(nav, language) }
                 composable("bible") { BibleScreen(language, { language = it }, speak, stop) }
-                composable("prayers") { PrayerScreen(speak, stop, language, schedulePrayer) }
+                composable("prayers") { PrayerScreen(speak, stop, language, schedulePrayerAt) }
                 composable("settings") { SettingsScreen(language, { language = it }) }
             }
         }
@@ -307,87 +338,162 @@ private fun LanguagePicker(language: String, setLanguage: (String) -> Unit) {
     }
 }
 
+private fun formatTime12h(hour: Int, minute: Int): String {
+    val cal = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, hour)
+        set(Calendar.MINUTE, minute)
+    }
+    return DateFormat.getTimeInstance(DateFormat.SHORT).format(cal.time)
+}
+
 @Composable
 private fun PrayerScreen(
     speak: (String, String) -> Unit,
     stop: () -> Unit,
     language: String,
-    schedulePrayer: (Int, Int, String, String) -> Unit
+    schedulePrayerAt: (Int, Int, Int, String, String, String) -> Unit
 ) {
     val context = LocalContext.current
-    var pendingAlarm by remember { mutableStateOf<Triple<Int, String, String>?>(null) }
+    val prefs = remember { context.getSharedPreferences("prayer_alarms", Context.MODE_PRIVATE) }
+
+    val prayers = remember {
+        listOf(
+            PrayerItem(
+                id = 101,
+                title = "Daily Rosary",
+                defaultHour = 6,
+                defaultMinute = 0,
+                body = "In the name of the Father, and of the Son, and of the Holy Spirit. Amen. Our Father, who art in heaven, hallowed be thy name..."
+            ),
+            PrayerItem(
+                id = 102,
+                title = "Angelus Prayer",
+                defaultHour = 12,
+                defaultMinute = 0,
+                body = "The Angel of the Lord declared unto Mary. And she conceived of the Holy Spirit. Hail Mary, full of grace..."
+            ),
+            PrayerItem(
+                id = 103,
+                title = "3 O'Clock Prayer",
+                defaultHour = 15,
+                defaultMinute = 0,
+                body = "You expired, Jesus, but the source of life gushed forth for souls, and the ocean of mercy opened up for the whole world..."
+            )
+        )
+    }
+
+    val savedTimes = remember {
+        mutableStateMapOf<Int, Pair<Int, Int>>().apply {
+            prayers.forEach { p ->
+                val h = prefs.getInt("hour_${p.id}", p.defaultHour)
+                val m = prefs.getInt("minute_${p.id}", p.defaultMinute)
+                put(p.id, h to m)
+            }
+        }
+    }
+
+    var pendingAction by remember { mutableStateOf<ScheduledPrayerAction?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        val alarm = pendingAlarm
-        pendingAlarm = null
-        if (granted && alarm != null) {
-            schedulePrayer(1, alarm.first, alarm.second, alarm.third)
-            Toast.makeText(context, "${alarm.second} reminder set for 1 min", Toast.LENGTH_SHORT).show()
+        val action = pendingAction
+        pendingAction = null
+        if (granted && action != null) {
+            schedulePrayerAt(
+                action.hour,
+                action.minute,
+                action.prayer.id,
+                action.prayer.title,
+                action.prayer.body,
+                language
+            )
+            Toast.makeText(
+                context,
+                "${action.prayer.title} alarm set for ${formatTime12h(action.hour, action.minute)}",
+                Toast.LENGTH_SHORT
+            ).show()
         } else {
             Toast.makeText(context, "Allow notifications to see prayer reminders", Toast.LENGTH_SHORT).show()
         }
     }
 
-    val prayers = listOf(
-        Triple(
-            101,
-            "Daily Rosary",
-            "In the name of the Father, and of the Son, and of the Holy Spirit. Amen. Our Father, who art in heaven, hallowed be thy name..."
-        ),
-        Triple(
-            102,
-            "Angelus Prayer",
-            "The Angel of the Lord declared unto Mary. And she conceived of the Holy Spirit. Hail Mary, full of grace..."
-        ),
-        Triple(
-            103,
-            "3 O'Clock Prayer",
-            "You expired, Jesus, but the source of life gushed forth for souls, and the ocean of mercy opened up for the whole world..."
-        )
-    )
+    fun activateAlarm(prayer: PrayerItem, hour: Int, minute: Int) {
+        prefs.edit()
+            .putInt("hour_${prayer.id}", hour)
+            .putInt("minute_${prayer.id}", minute)
+            .apply()
+        savedTimes[prayer.id] = hour to minute
 
-    fun triggerReminder(id: Int, name: String, body: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val hasPermission = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
             if (!hasPermission) {
-                pendingAlarm = Triple(id, name, body)
+                pendingAction = ScheduledPrayerAction(prayer, hour, minute)
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 return
             }
         }
-        schedulePrayer(1, id, name, body)
-        Toast.makeText(context, "$name reminder set for 1 min", Toast.LENGTH_SHORT).show()
+
+        schedulePrayerAt(hour, minute, prayer.id, prayer.title, prayer.body, language)
+        Toast.makeText(
+            context,
+            "${prayer.title} alarm set for ${formatTime12h(hour, minute)}",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
-    Page("Catholic Prayers", "Listen, pray, and meditate.") {
-        prayers.forEach { (id, name, body) ->
+    fun openTimePicker(prayer: PrayerItem) {
+        val current = savedTimes[prayer.id] ?: (prayer.defaultHour to prayer.defaultMinute)
+        TimePickerDialog(
+            context,
+            { _, selectedHour, selectedMinute ->
+                activateAlarm(prayer, selectedHour, selectedMinute)
+            },
+            current.first,
+            current.second,
+            false
+        ).show()
+    }
+
+    Page("Catholic Prayers", "Default times are set—change any time and auto-play when it rings.") {
+        prayers.forEach { prayer ->
+            val (hour, minute) = savedTimes[prayer.id] ?: (prayer.defaultHour to prayer.defaultMinute)
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(name, fontSize = 20.sp, color = Forest, fontWeight = FontWeight.Bold)
-                    Text(body)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { speak(body, language) }) {
+                    Text(prayer.title, fontSize = 20.sp, color = Forest, fontWeight = FontWeight.Bold)
+                    Text("Alarm time: ${formatTime12h(hour, minute)}", color = Forest, fontWeight = FontWeight.SemiBold)
+                    Text(prayer.body)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Button(onClick = { speak(prayer.body, language) }) {
                             Icon(Icons.Default.PlayArrow, null)
                             Text(" Play")
                         }
                         OutlinedButton(onClick = stop) {
                             Text("Stop")
                         }
-                        OutlinedButton(onClick = { triggerReminder(id, name, body) }) {
-                            Icon(Icons.Default.Alarm, null)
-                            Text(" +1m")
+                        OutlinedButton(onClick = { openTimePicker(prayer) }) {
+                            Icon(Icons.Default.Schedule, null)
+                            Text(" Time")
                         }
+                    }
+                    Button(
+                        onClick = { activateAlarm(prayer, hour, minute) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold)
+                    ) {
+                        Icon(Icons.Default.Alarm, null)
+                        Text(" Set Alarm (${formatTime12h(hour, minute)})")
                     }
                 }
             }
         }
         Text(
-            "Tap +1m on a prayer to test a reminder notification in 1 minute. Grant notification permission if prompted."
+            "Tap Time to pick a custom alarm time, or Set Alarm to schedule the displayed default/custom time with auto-play in $language."
         )
     }
 }
