@@ -28,13 +28,14 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 1001)
 
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        val wakeLock = powerManager.newWakeLock(
+        val lock = powerManager.newWakeLock(
             PowerManager.PARTIAL_WAKE_LOCK,
             "TalkativeBible:AlarmWakeLock"
         ).apply {
             setReferenceCounted(false)
             acquire(15_000L)
         }
+        activeWakeLock = lock
 
         createPrayerChannel(context)
 
@@ -69,9 +70,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 context.startService(serviceIntent)
             }
         } catch (_: Exception) {
-            if (wakeLock.isHeld) {
-                wakeLock.release()
-            }
+            releaseWakeLock()
         }
     }
 
@@ -82,6 +81,20 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         const val EXTRA_PRAYER_BODY = "extra_prayer_body"
         const val EXTRA_PRAYER_LANGUAGE = "extra_prayer_language"
         const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
+
+        @Volatile
+        private var activeWakeLock: PowerManager.WakeLock? = null
+
+        fun releaseWakeLock() {
+            try {
+                if (activeWakeLock?.isHeld == true) {
+                    activeWakeLock?.release()
+                }
+            } catch (_: Exception) {
+            } finally {
+                activeWakeLock = null
+            }
+        }
 
         fun createPrayerChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -183,9 +196,11 @@ class PrayerPlaybackService : Service(), TextToSpeech.OnInitListener {
         } else {
             startForeground(2001, notification)
         }
+        PrayerAlarmReceiver.releaseWakeLock()
     }
 
     override fun onDestroy() {
+        PrayerAlarmReceiver.releaseWakeLock()
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()
