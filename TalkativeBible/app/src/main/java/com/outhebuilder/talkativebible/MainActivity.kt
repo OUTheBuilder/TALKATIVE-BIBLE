@@ -13,6 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -37,6 +39,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -138,6 +141,33 @@ private fun TalkativeBibleScreen(
         DailyRosaryProvider.getTodayRosary(selectedLanguage)
     }
 
+    val bibleBooks = remember(context) {
+        try {
+            BibleRepository.getBooks(context)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    val gospelOfTheDay = remember(context, bibleBooks) {
+        try {
+            GospelOfTheDayProvider.getTodayGospel(context)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    var selectedBookIndex by remember(bibleBooks) {
+        mutableIntStateOf(
+            bibleBooks.indexOfFirst { it.name.equals("Matthew", ignoreCase = true) }
+                .takeIf { it >= 0 } ?: 0
+        )
+    }
+
+    val currentBook = bibleBooks.getOrNull(selectedBookIndex)
+    var selectedChapterIndex by remember(selectedBookIndex) { mutableIntStateOf(0) }
+    val currentChapter = currentBook?.chapters?.getOrNull(selectedChapterIndex)
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = SoftCream
@@ -147,6 +177,7 @@ private fun TalkativeBibleScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Header
             item {
                 Column(
                     modifier = Modifier
@@ -162,13 +193,15 @@ private fun TalkativeBibleScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Daily Rosary • ${rosaryPlan.dayName} (${rosaryPlan.setTitle})",
+                        text = "Rosary • ${rosaryPlan.dayName} (${rosaryPlan.setTitle})" +
+                            (gospelOfTheDay?.let { " • ${it.cycle.label}" } ?: ""),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color(0xFFE9F5EE)
                     )
                 }
             }
 
+            // Language Selector
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -177,14 +210,16 @@ private fun TalkativeBibleScreen(
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
-                            text = "Prayer Language",
+                            text = "Prayer & Audio Language",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = ForestGreen
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             supportedLanguages.forEach { lang ->
@@ -209,6 +244,207 @@ private fun TalkativeBibleScreen(
                 }
             }
 
+            // Gospel of the Day (Liturgical Year Cycle: Year A / Year B / Year C)
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        val cycleLabel = gospelOfTheDay?.cycle?.label ?: "Liturgical Cycle"
+                        val refLabel = gospelOfTheDay?.reference ?: "Add assets/bible_public_domain.json"
+
+                        Text(
+                            text = "Gospel of the Day ($cycleLabel)",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = ForestGreen
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = refLabel,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = WarmGold
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        val gospelVerses = gospelOfTheDay?.displayVerses.orEmpty()
+                        if (gospelVerses.isNotEmpty()) {
+                            gospelVerses.forEach { v ->
+                                Text(
+                                    text = "${v.number}. ${v.text}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color(0xFF1F2933)
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                            }
+                        } else {
+                            Text(
+                                text = "Place your public-domain Bible JSON at app/src/main/assets/bible_public_domain.json to load full verses offline.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFF52606D)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    val spoken = gospelOfTheDay?.spokenText
+                                        ?: "Gospel of the Day ($cycleLabel): $refLabel."
+                                    startPrayerPlayback(
+                                        context = context,
+                                        title = "Gospel ($cycleLabel) — $refLabel",
+                                        body = spoken,
+                                        language = selectedLanguage
+                                    )
+                                    statusMessage = "Playing Gospel ($cycleLabel) — $refLabel"
+                                },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
+                            ) {
+                                Text("Listen to Gospel", color = Color.White)
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    stopPrayerPlayback(context)
+                                    statusMessage = "Playback stopped"
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Stop", color = ForestGreen)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Full Bible Book & Chapter Reader
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "Full Bible Reader",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = ForestGreen
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        if (bibleBooks.isEmpty()) {
+                            Text(
+                                text = "No books loaded yet. Add app/src/main/assets/bible_public_domain.json to browse all books, chapters, and verses.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFF52606D)
+                            )
+                        } else {
+                            Text(
+                                text = "Book (${currentBook?.name ?: ""})",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = ForestGreen
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                bibleBooks.forEachIndexed { idx, book ->
+                                    FilterChip(
+                                        selected = idx == selectedBookIndex,
+                                        onClick = {
+                                            selectedBookIndex = idx
+                                            selectedChapterIndex = 0
+                                        },
+                                        label = { Text(book.name) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = ForestGreen,
+                                            selectedLabelColor = Color.White
+                                        )
+                                    )
+                                }
+                            }
+
+                            val chapters = currentBook?.chapters.orEmpty()
+                            if (chapters.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "Chapter ${currentChapter?.number ?: 1}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = ForestGreen
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    chapters.forEachIndexed { cIdx, chap ->
+                                        FilterChip(
+                                            selected = cIdx == selectedChapterIndex,
+                                            onClick = { selectedChapterIndex = cIdx },
+                                            label = { Text("${chap.number}") },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = WarmGold,
+                                                selectedLabelColor = Color.White
+                                            )
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(10.dp))
+                                val verses = currentChapter?.verses.orEmpty()
+                                verses.forEach { verse ->
+                                    Text(
+                                        text = "${verse.number}. ${verse.text}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color(0xFF1F2933)
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Button(
+                                    onClick = {
+                                        val bookTitle = currentBook?.name ?: "Bible"
+                                        val chapNum = currentChapter?.number ?: 1
+                                        val spokenChapter = "$bookTitle chapter $chapNum. " +
+                                            verses.joinToString(" ") { it.text }
+                                        startPrayerPlayback(
+                                            context = context,
+                                            title = "$bookTitle $chapNum",
+                                            body = spokenChapter,
+                                            language = selectedLanguage
+                                        )
+                                        statusMessage = "Playing $bookTitle chapter $chapNum"
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
+                                ) {
+                                    Text(
+                                        "Listen to ${currentBook?.name ?: "Chapter"} ${currentChapter?.number ?: ""}",
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Day-by-Day Rosary Card
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -274,6 +510,7 @@ private fun TalkativeBibleScreen(
                 }
             }
 
+            // Daily Prayer Alarms
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
