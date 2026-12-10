@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
@@ -25,6 +26,15 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         val prayerBody = intent.getStringExtra(EXTRA_PRAYER_BODY) ?: "Time for your daily prayer."
         val language = intent.getStringExtra(EXTRA_PRAYER_LANGUAGE) ?: "English"
         val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 1001)
+
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val wakeLock = powerManager.newWakeLock(
+            PowerManager.PARTIAL_WAKE_LOCK,
+            "TalkativeBible:AlarmWakeLock"
+        ).apply {
+            setReferenceCounted(false)
+            acquire(15_000L)
+        }
 
         createPrayerChannel(context)
 
@@ -52,10 +62,16 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             putExtra(EXTRA_PRAYER_LANGUAGE, language)
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startForegroundService(serviceIntent)
-        } else {
-            context.startService(serviceIntent)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(serviceIntent)
+            } else {
+                context.startService(serviceIntent)
+            }
+        } catch (_: Exception) {
+            if (wakeLock.isHeld) {
+                wakeLock.release()
+            }
         }
     }
 
