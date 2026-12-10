@@ -1,0 +1,17 @@
+{
+  "translation": "Public Domain Sample",
+  "books": [
+    {
+      "name": "Matthew",
+      "chapters": [
+        {
+          "chapter": 1,
+          "verses": [
+            { "verse": 1, "text": "Book of the generation of Jesus Christ..." },
+            { "verse": 2, "text": "Abraham begat Isaac..." }
+          ]
+        }
+      ]
+    }
+  ]
+}
