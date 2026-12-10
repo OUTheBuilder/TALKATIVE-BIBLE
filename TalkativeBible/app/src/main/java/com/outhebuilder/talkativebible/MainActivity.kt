@@ -272,7 +272,7 @@ private fun TalkativeBibleScreen(
                         if (gospelVerses.isNotEmpty()) {
                             gospelVerses.forEach { v ->
                                 Text(
-                                    text = "${v.number}.${v.text}",
+                                    text = "${v.number}. ${v.text}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = Color(0xFF1F2933)
                                 )
@@ -294,14 +294,14 @@ private fun TalkativeBibleScreen(
                             Button(
                                 onClick = {
                                     val spoken = gospelOfTheDay?.spokenText
-                                        ?: "Gospel of the Day ($cycleLabel):$refLabel."
+                                        ?: "Gospel of the Day ($cycleLabel): $refLabel."
                                     startPrayerPlayback(
                                         context = context,
-                                        title = "Gospel ($cycleLabel) —$refLabel",
+                                        title = "Gospel ($cycleLabel) — $refLabel",
                                         body = spoken,
                                         language = selectedLanguage
                                     )
-                                    statusMessage = "Playing Gospel ($cycleLabel) —$refLabel"
+                                    statusMessage = "Playing Gospel ($cycleLabel) — $refLabel"
                                 },
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
@@ -405,7 +405,7 @@ private fun TalkativeBibleScreen(
                                 val verses = currentChapter?.verses.orEmpty()
                                 verses.forEach { verse ->
                                     Text(
-                                        text = "${verse.number}.${verse.text}",
+                                        text = "${verse.number}. ${verse.text}",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = Color(0xFF1F2933)
                                     )
@@ -417,4 +417,343 @@ private fun TalkativeBibleScreen(
                                     onClick = {
                                         val bookTitle = currentBook?.name ?: "Bible"
                                         val chapNum = currentChapter?.number ?: 1
-                                        val spokenChapter = "$bookTitle chapter$chapNum. "
+                                        val spokenChapter = "$bookTitle chapter $chapNum. " +
+                                            verses.joinToString(" ") { it.text }
+                                        startPrayerPlayback(
+                                            context = context,
+                                            title = "$bookTitle $chapNum",
+                                            body = spokenChapter,
+                                            language = selectedLanguage
+                                        )
+                                        statusMessage = "Playing $bookTitle chapter $chapNum"
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
+                                ) {
+                                    Text(
+                                        "Listen to ${currentBook?.name ?: "Chapter"} ${currentChapter?.number ?: ""}",
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MintSurface)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "${rosaryPlan.dayName} — ${rosaryPlan.setTitle}",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = ForestGreen
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        rosaryPlan.mysteries.forEach { mystery ->
+                            Text(
+                                text = "${mystery.number}. ${mystery.title}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ForestGreen
+                            )
+                            Text(
+                                text = mystery.meditation,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFF1F2933)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    startPrayerPlayback(
+                                        context = context,
+                                        title = "Daily Rosary — ${rosaryPlan.setTitle}",
+                                        body = rosaryPlan.fullScript,
+                                        language = selectedLanguage
+                                    )
+                                    statusMessage = "Playing ${rosaryPlan.setTitle} in $selectedLanguage"
+                                },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
+                            ) {
+                                Text("Play Rosary", color = Color.White)
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    stopPrayerPlayback(context)
+                                    statusMessage = "Playback stopped"
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Stop", color = ForestGreen)
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "Daily Prayer Alarms",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ForestGreen
+                        )
+
+                        prayerConfigs.forEach { cfg ->
+                            val isEnabled = enabledStates[cfg.id] ?: true
+                            val (hour, minute) = timeStates[cfg.id] ?: (cfg.defaultHour to cfg.defaultMinute)
+                            val formattedTime = String.format(Locale.US, "%02d:%02d", hour, minute)
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = cfg.title,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = "Scheduled at $formattedTime ($selectedLanguage)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFF52606D)
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        TimePickerDialog(
+                                            context,
+                                            { _, pickedHour, pickedMinute ->
+                                                prefs.edit()
+                                                    .putInt("hour_${cfg.id}", pickedHour)
+                                                    .putInt("minute_${cfg.id}", pickedMinute)
+                                                    .apply()
+                                                timeStates = timeStates.toMutableMap().apply {
+                                                    put(cfg.id, pickedHour to pickedMinute)
+                                                }
+                                                if (isEnabled) {
+                                                    val scheduled = schedulePrayerAlarm(
+                                                        context = context,
+                                                        config = cfg,
+                                                        hourOfDay = pickedHour,
+                                                        minute = pickedMinute,
+                                                        language = selectedLanguage
+                                                    )
+                                                    statusMessage = if (scheduled) {
+                                                        "${cfg.title} updated to ${String.format(Locale.US, "%02d:%02d", pickedHour, pickedMinute)}"
+                                                    } else {
+                                                        onRequestExactAlarmSettings()
+                                                        "Enable exact alarms in Settings to schedule ${cfg.title}"
+                                                    }
+                                                }
+                                            },
+                                            hour,
+                                            minute,
+                                            true
+                                        ).show()
+                                    }
+                                ) {
+                                    Text(formattedTime, color = WarmGold, fontWeight = FontWeight.Bold)
+                                }
+
+                                Switch(
+                                    checked = isEnabled,
+                                    onCheckedChange = { checked ->
+                                        prefs.edit().putBoolean("enabled_${cfg.id}", checked).apply()
+                                        enabledStates = enabledStates.toMutableMap().apply {
+                                            put(cfg.id, checked)
+                                        }
+                                        if (checked) {
+                                            val scheduled = schedulePrayerAlarm(
+                                                context = context,
+                                                config = cfg,
+                                                hourOfDay = hour,
+                                                minute = minute,
+                                                language = selectedLanguage
+                                            )
+                                            statusMessage = if (scheduled) {
+                                                "${cfg.title} enabled for $formattedTime"
+                                            } else {
+                                                onRequestExactAlarmSettings()
+                                                "Grant exact alarm permission for ${cfg.title}"
+                                            }
+                                        } else {
+                                            cancelPrayerAlarm(context, cfg.id)
+                                            statusMessage = "${cfg.title} turned off"
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (statusMessage.isNotBlank()) {
+                item {
+                    Text(
+                        text = statusMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ForestGreen,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun ensureInitialAlarmsScheduled(context: Context, language: String) {
+    val prefs = context.getSharedPreferences("prayer_alarms", Context.MODE_PRIVATE)
+    prayerConfigs.forEach { cfg ->
+        val enabled = prefs.getBoolean("enabled_${cfg.id}", true)
+        val hour = prefs.getInt("hour_${cfg.id}", cfg.defaultHour)
+        val minute = prefs.getInt("minute_${cfg.id}", cfg.defaultMinute)
+        if (enabled) {
+            schedulePrayerAlarm(context, cfg, hour, minute, language)
+        }
+    }
+}
+
+private fun rescheduleAllEnabledPrayers(context: Context, language: String) {
+    val prefs = context.getSharedPreferences("prayer_alarms", Context.MODE_PRIVATE)
+    prayerConfigs.forEach { cfg ->
+        val enabled = prefs.getBoolean("enabled_${cfg.id}", true)
+        val hour = prefs.getInt("hour_${cfg.id}", cfg.defaultHour)
+        val minute = prefs.getInt("minute_${cfg.id}", cfg.defaultMinute)
+        if (enabled) {
+            schedulePrayerAlarm(context, cfg, hour, minute, language)
+        }
+    }
+}
+
+private fun schedulePrayerAlarm(
+    context: Context,
+    config: PrayerScheduleConfig,
+    hourOfDay: Int,
+    minute: Int,
+    language: String
+): Boolean {
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+        return false
+    }
+
+    val targetTime = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, hourOfDay)
+        set(Calendar.MINUTE, minute)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+        if (timeInMillis <= System.currentTimeMillis()) {
+            add(Calendar.DAY_OF_YEAR, 1)
+        }
+    }
+
+    val body = PrayerAlarmReceiver.defaultPrayerBodyForId(config.id, context, language)
+    val alarmIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+        action = PrayerAlarmReceiver.ACTION_PRAYER_ALARM
+        putExtra(PrayerAlarmReceiver.EXTRA_PRAYER_TITLE, config.title)
+        putExtra(PrayerAlarmReceiver.EXTRA_PRAYER_BODY, body)
+        putExtra(PrayerAlarmReceiver.EXTRA_PRAYER_LANGUAGE, language)
+        putExtra(PrayerAlarmReceiver.EXTRA_NOTIFICATION_ID, config.id)
+    }
+
+    val pendingIntent = PendingIntent.getBroadcast(
+        context,
+        config.id,
+        alarmIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    val showIntent = PendingIntent.getActivity(
+        context,
+        config.id + 1000,
+        Intent(context, MainActivity::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    alarmManager.setAlarmClock(
+        AlarmManager.AlarmClockInfo(targetTime.timeInMillis, showIntent),
+        pendingIntent
+    )
+    return true
+}
+
+private fun cancelPrayerAlarm(context: Context, requestCode: Int) {
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val alarmIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+        action = PrayerAlarmReceiver.ACTION_PRAYER_ALARM
+    }
+    val pendingIntent = PendingIntent.getBroadcast(
+        context,
+        requestCode,
+        alarmIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    alarmManager.cancel(pendingIntent)
+}
+
+private fun openExactAlarmSettingsIfNeeded(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        if (!alarmManager.canScheduleExactAlarms()) {
+            try {
+                context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM))
+            } catch (_: Exception) {
+            }
+        }
+    }
+}
+
+private fun startPrayerPlayback(
+    context: Context,
+    title: String,
+    body: String,
+    language: String
+) {
+    val serviceIntent = Intent(context, PrayerPlaybackService::class.java).apply {
+        action = PrayerPlaybackService.ACTION_PLAY
+        putExtra(PrayerAlarmReceiver.EXTRA_PRAYER_TITLE, title)
+        putExtra(PrayerAlarmReceiver.EXTRA_PRAYER_BODY, body)
+        putExtra(PrayerAlarmReceiver.EXTRA_PRAYER_LANGUAGE, language)
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        ContextCompat.startForegroundService(context, serviceIntent)
+    } else {
+        context.startService(serviceIntent)
+    }
+}
+
+private fun stopPrayerPlayback(context: Context) {
+    val stopIntent = Intent(context, PrayerPlaybackService::class.java).apply {
+        action = PrayerPlaybackService.ACTION_STOP
+    }
+    context.startService(stopIntent)
+}
