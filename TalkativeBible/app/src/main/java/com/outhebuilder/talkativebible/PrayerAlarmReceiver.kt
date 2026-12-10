@@ -38,7 +38,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             ?: intent.getStringExtra(EXTRA_PRAYER_LANGUAGE)
             ?: "English"
         val prayerBody = intent.getStringExtra(EXTRA_PRAYER_BODY)
-            ?: defaultPrayerBodyForId(requestCode)
+            ?: defaultPrayerBodyForId(requestCode, context, language)
 
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         val lock = powerManager.newWakeLock(
@@ -110,10 +110,20 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         @Volatile
         private var activeWakeLock: PowerManager.WakeLock? = null
 
-        fun defaultPrayerBodyForId(id: Int): String = when (id) {
-            102 -> "Angelus devotion: pause at midday to reflect on the mystery of the Incarnation and ask for grace to follow God's will."
-            103 -> "Three o'clock devotion: take a quiet moment to remember Christ's mercy and pray for peace and healing in the world."
-            else -> "Daily Rosary devotion: pause to reflect on the mysteries of faith and ask for peace, strength, and guidance."
+        fun defaultPrayerBodyForId(
+            id: Int,
+            context: Context? = null,
+            language: String? = null
+        ): String {
+            val resolvedLanguage = language
+                ?: context?.getSharedPreferences("prayer_alarms", Context.MODE_PRIVATE)
+                    ?.getString("language", "English")
+                ?: "English"
+            return when (id) {
+                102 -> "Angelus devotion: pause at midday to reflect on the mystery of the Incarnation and ask for grace to follow God's will."
+                103 -> "Three o'clock devotion: take a quiet moment to remember Christ's mercy and pray for peace and healing in the world."
+                else -> DailyRosaryProvider.getTodayRosary(resolvedLanguage).fullScript
+            }
         }
 
         fun rescheduleNextDayIfAllowed(
