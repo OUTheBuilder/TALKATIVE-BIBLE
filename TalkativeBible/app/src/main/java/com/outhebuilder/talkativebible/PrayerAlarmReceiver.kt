@@ -46,7 +46,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             "TalkativeBible:AlarmWakeLock"
         ).apply {
             setReferenceCounted(false)
-            acquire(15_000L)
+            acquire(20_000L)
         }
         activeWakeLock = lock
 
@@ -99,6 +99,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        const val ACTION_PRAYER_ALARM = "com.outhebuilder.talkativebible.action.PRAYER_ALARM"
         const val CHANNEL_ID = "prayer_reminders_channel"
         const val PLAYBACK_CHANNEL_ID = "prayer_playback_channel"
         const val EXTRA_PRAYER_TITLE = "extra_prayer_title"
@@ -136,6 +137,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 set(Calendar.MILLISECOND, 0)
             }
             val alarmIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+                action = ACTION_PRAYER_ALARM
                 putExtra(EXTRA_PRAYER_TITLE, title)
                 putExtra(EXTRA_PRAYER_BODY, body)
                 putExtra(EXTRA_PRAYER_LANGUAGE, language)
