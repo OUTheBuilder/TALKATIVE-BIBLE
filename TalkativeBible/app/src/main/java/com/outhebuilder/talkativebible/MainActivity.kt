@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -65,6 +66,14 @@ private data class PrayerScheduleConfig(
     val defaultMinute: Int
 )
 
+private val supportedLanguages = listOf("English", "Tagalog", "Cebuano", "Latin")
+
+private val prayerConfigs = listOf(
+    PrayerScheduleConfig(101, "Daily Rosary", 6, 0),
+    PrayerScheduleConfig(102, "Angelus", 12, 0),
+    PrayerScheduleConfig(103, "Three O'Clock Devotion", 15, 0)
+)
+
 class MainActivity : ComponentActivity() {
 
     private val notificationPermissionLauncher =
@@ -99,14 +108,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
-
-private val supportedLanguages = listOf("English", "Tagalog", "Cebuano", "Latin")
-
-private val prayerConfigs = listOf(
-    PrayerScheduleConfig(101, "Daily Rosary", 6, 0),
-    PrayerScheduleConfig(102, "Angelus", 12, 0),
-    PrayerScheduleConfig(103, "Three O'Clock Devotion", 15, 0)
-)
 
 @Composable
 private fun TalkativeBibleScreen(
@@ -416,15 +417,4 @@ private fun TalkativeBibleScreen(
                                     onClick = {
                                         val bookTitle = currentBook?.name ?: "Bible"
                                         val chapNum = currentChapter?.number ?: 1
-                                        val spokenChapter = "$bookTitle chapter$chapNum. " +
-                                            verses.joinToString(" ") { it.text }
-                                        startPrayerPlayback(
-                                            context = context,
-                                            title = "$bookTitle$chapNum",
-                                            body = spokenChapter,
-                                            language = selectedLanguage
-                                        )
-                                        statusMessage = "Playing $bookTitle chapter$chapNum"
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = ButtonDefaults.buttonColors(containerColor =
+                                        val spokenChapter = "$bookTitle chapter$chapNum. "
