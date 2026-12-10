@@ -96,7 +96,9 @@ class MainActivity : ComponentActivity() {
 
     private fun cancelPrayerForId(requestCode: Int) {
         val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(this, PrayerAlarmReceiver::class.java)
+        val intent = Intent(this, PrayerAlarmReceiver::class.java).apply {
+            action = PrayerAlarmReceiver.ACTION_PRAYER_ALARM
+        }
         val pendingIntent = PendingIntent.getBroadcast(
             this,
             requestCode,
@@ -136,6 +138,7 @@ class MainActivity : ComponentActivity() {
         }
 
         val alarmIntent = Intent(this, PrayerAlarmReceiver::class.java).apply {
+            action = PrayerAlarmReceiver.ACTION_PRAYER_ALARM
             putExtra(PrayerAlarmReceiver.EXTRA_PRAYER_TITLE, title)
             putExtra(PrayerAlarmReceiver.EXTRA_PRAYER_BODY, body)
             putExtra(PrayerAlarmReceiver.EXTRA_PRAYER_LANGUAGE, language)
@@ -159,6 +162,17 @@ class MainActivity : ComponentActivity() {
             AlarmManager.AlarmClockInfo(target.timeInMillis, showIntent),
             pendingIntent
         )
+
+        val formattedTarget = DateFormat.getDateTimeInstance(
+            DateFormat.SHORT,
+            DateFormat.SHORT
+        ).format(target.time)
+        Toast.makeText(
+            this,
+            "Scheduled for: $formattedTarget",
+            Toast.LENGTH_LONG
+        ).show()
+
         return true
     }
 
